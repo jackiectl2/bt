@@ -9523,3 +9523,22 @@ def test_TargetVol_numpy_scalar_target(target, weights):
         assert algos.TargetVol(value)(strategy)
         results.append(strategy.temp["weights"])
     assert results[0] == pytest.approx(results[1], rel=1e-12)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_run_if_out_of_bounds_cash_adjusted_boundary(dtype):
+    date = pd.Timestamp("2024-01-02")
+    strategy = bt.Strategy("s")
+    strategy.setup(pd.DataFrame({"a": [100.0], "b": [100.0]}, index=[date]))
+    strategy.adjust(10000.0)
+    strategy.update(date)
+    strategy.temp["weights"] = {"a": 0.1, "b": 0.7}
+    assert algos.Rebalance()(strategy)
+
+    targets = pd.DataFrame({"a": [0.25], "b": [0.75]}, index=[date], dtype=dtype)
+    assert algos.WeighTarget(targets)(strategy)
+    strategy.temp["cash"] = 0.2
+    # The cash reserve leaves a 20% target for a. Its ten shares are exactly half that.
+    assert strategy["a"].position == 10
+    assert not algos.RunIfOutOfBounds(0.5)(strategy)
+    assert algos.RunIfOutOfBounds(0.49)(strategy)
